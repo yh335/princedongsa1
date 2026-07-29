@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>어린왕자의 동사 별 담기 게임</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Jua', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #0f172a;
+            color: white;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            max-width: 600px;
+            margin: 0 auto;
+            background: linear-gradient(180deg, #020617 0%, #1e1b4b 100%);
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+        }
+        .hidden {
+            display: none !important;
+        }
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .floating {
+            animation: float 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="ui-layer" class="absolute top-0 left-0 w-full p-4 flex justify-between items-start pointer-events-none z-10">
+            <div class="bg-white/90 backdrop-blur px-4 py-2 rounded-xl shadow-lg border-2 border-indigo-200">
+                <div class="text-xl text-indigo-900"><span id="gate-text">관문1</span> · <span id="stage-text" class="text-2xl text-indigo-600 font-bold">1</span> / <span id="stage-total-text">3</span></div>
+            </div>
+            <div class="bg-white/90 backdrop-blur px-4 py-2 rounded-xl shadow-lg border-2 border-yellow-200">
+                <div class="text-xl text-yellow-900">SCORE: <span id="score-text" class="text-2xl text-yellow-500 font-bold">0</span></div>
+            </div>
+        </div>
+        <div id="ingame-mission" class="absolute top-20 left-0 w-full text-center pointer-events-none z-10 hidden">
+            <div class="inline-block bg-indigo-600/90 text-white px-6 py-2 rounded-full shadow-lg border-2 border-indigo-300 text-xl font-bold floating">
+                <span id="ingame-mission-text"></span>담기! (<span id="catch-count">0</span>/<span id="catch-goal">5</span>)
+            </div>
+        </div>
+        <div id="screen-start" class="overlay">
+            <div class="bg-slate-800 p-8 rounded-3xl shadow-2xl text-center max-w-sm w-11/12 border-4 border-indigo-500">
+                <div class="text-6xl mb-4 floating">🤴🌠</div>
+                <h2 class="text-3xl font-bold text-yellow-300 mb-4 break-keep">어린왕자의<br>동사 별 담기!</h2>
+                <p class="text-md text-gray-300 mb-8 break-keep">스피커를 켜주세요!<br>관문1 별 담기(3단계) → 관문2 구름 담기(3단계)예요.</p>
+                <button id="btn-start" class="w-full bg-indigo-500 hover:bg-indigo-600 text-white text-2xl font-bold py-4 px-8 rounded-2xl shadow-lg transition-transform hover:scale-105 active:scale-95">
+                    게임 시작!
+                </button>
+            </div>
+        </div>
+        <div id="screen-mission" class="overlay hidden">
+            <div class="bg-slate-800 p-8 rounded-3xl shadow-2xl text-center max-w-sm w-11/12 border-4 border-yellow-400">
+                <div class="text-6xl mb-4 floating">🤴</div>
+                <h2 class="text-2xl font-bold text-white mb-2">어린왕자의 부탁!</h2>
+                <p id="mission-text" class="text-3xl font-bold text-yellow-300 mb-8 break-keep"></p>
+                <div class="text-md text-gray-400 mb-6">좌우로 드래그해서 바구니를 움직이세요!</div>
+                <button id="btn-start-stage" class="w-full bg-yellow-500 hover:bg-yellow-600 text-slate-900 text-2xl font-bold py-4 px-8 rounded-2xl shadow-lg transition-transform hover:scale-105 active:scale-95">
+                    도와주러 가기!
+                </button>
+            </div>
+        </div>
+        <div id="screen-gate2-intro" class="overlay hidden">
+            <div class="bg-slate-800 p-8 rounded-3xl shadow-2xl text-center max-w-sm w-11/12 border-4 border-sky-400">
+                <div class="text-6xl mb-4 floating">☁️🤴</div>
+                <h2 class="text-2xl font-bold text-sky-300 mb-2">관문 1 클리어!</h2>
+                <p class="text-lg text-gray-300 mb-2 break-keep">이제 <span class="text-sky-300 font-bold">관문 2: 구름 담기</span>예요.</p>
+                <p class="text-md text-gray-400 mb-6 break-keep">이번엔 동사의 기본형 대신 <span class="text-yellow-300 font-bold">ます형(정중체)</span>이 구름에 적혀 있어요.<br>미션에 나온 류에 맞는 ます형 구름만 담으세요!</p>
+                <button id="btn-start-gate2" class="w-full bg-sky-500 hover:bg-sky-600 text-white text-2xl font-bold py-4 px-8 rounded-2xl shadow-lg transition-transform hover:scale-105 active:scale-95">
+                    구름 담으러 가기! ☁️
+                </button>
+            </div>
+        </div>
+        <div id="screen-gameover" class="overlay hidden">
+            <div class="bg-slate-800 p-8 rounded-3xl shadow-2xl text-center max-w-sm w-11/12 border-4 border-pink-500">
+                <div class="text-6xl mb-4 floating">🌟</div>
+                <h2 class="text-3xl font-bold text-pink-400 mb-2">두 관문을 모두 클리어했어요!</h2>
+                <p class="text-xl text-gray-300 mb-4">어린왕자가 아주 기뻐합니다.</p>
+                <div class="text-3xl font-bold text-yellow-300 mb-8">최종 점수: <span id="final-score">0</span>점</div>
+                <button id="btn-restart" class="w-full bg-pink-500 hover:bg-pink-600 text-white text-2xl font-bold py-4 px-8 rounded-2xl shadow-lg transition-transform hover:scale-105 active:scale-95">
+                    다시 하기
+                </button>
+            </div>
+        </div>
+    </div>
+    <script>
+        const wordList = [
+            { ja: "いく", ko: "가다", group: 1 },
+            { ja: "のむ", ko: "마시다", group: 1 },
+            { ja: "よむ", ko: "읽다", group: 1 },
+            { ja: "かく", ko: "쓰다", group: 1 },
+            { ja: "きく", ko: "듣다", group: 1 },
+            { ja: "まつ", ko: "기다리다", group: 1 },
+            { ja: "かう", ko: "사다", group: 1 },
+            { ja: "あう", ko: "만나다", group: 1 },
+            { ja: "のる", ko: "타다", group: 1 },
+            { ja: "うたう", ko: "노래하다", group: 1 },
+            { ja: "はなす", ko: "말하다", group: 1 },
+            { ja: "あそぶ", ko: "놀다", group: 1 },
+            { ja: "すわる", ko: "앉다", group: 1 },
+            { ja: "あるく", ko: "걷다", group: 1 },
+            { ja: "およぐ", ko: "수영하다", group: 1 },
+            { ja: "はしる", ko: "달리다", group: 1 },
+            { ja: "つくる", ko: "만들다", group: 1 },
+            { ja: "あらう", ko: "씻다", group: 1 },
+            { ja: "みる", ko: "보다", group: 2 },
+            { ja: "ねる", ko: "자다", group: 2 },
+            { ja: "いる", ko: "있다(사람)", group: 2 },
+            { ja: "でる", ko: "나가다", group: 2 },
+            { ja: "たべる", ko: "먹다", group: 2 },
+            { ja: "おきる", ko: "일어나다", group: 2 },
+            { ja: "あける", ko: "열다", group: 2 },
+            { ja: "しめる", ko: "닫다", group: 2 },
+            { ja: "あげる", ko: "주다", group: 2 },
+            { ja: "いれる", ko: "넣다", group: 2 },
+            { ja: "おりる", ko: "내리다", group: 2 },
+            { ja: "おしえる", ko: "가르치다", group: 2 },
+            { ja: "わすれる", ko: "잊다", group: 2 },
+            { ja: "おぼえる", ko: "외우다", group: 2 },
+            { ja: "しらべる", ko: "조사하다", group: 2 },
+            { ja: "する", ko: "하다", group: 3 },
+            { ja: "くる", ko: "오다", group: 3 }
+        ];
+        // 참고: きる(2류, 입다)는 ます형이 きます로 くる(3류)의 ます형과 완전히 같아서
+        // 관문2(구름)에서 혼란을 막기 위해 목록에서 제외했습니다.
+
+        const GOAL_PER_STAGE = 5;
+        const CLOUD_GOAL = 1; // 구름은 정답 1개만 담으면 바로 다음 스테이지로
+
+        // 관문1: 별 담기 - 스테이지별 목표그룹 / 오답그룹 / 정답비율
+        const STAR_STAGES = [
+            { targetGroups: [1], wrongGroups: [2], targetRatio: 0.6, missionLabel: "1류 동사" },
+            { targetGroups: [2], wrongGroups: [1, 3], targetRatio: 0.7, missionLabel: "2류 동사" },
+            { targetGroups: [1, 3], wrongGroups: [2], targetRatio: 0.3, missionLabel: "1류 동사와 3류 동사" }
+        ];
+        const MAX_STAGES = STAR_STAGES.length;
+
+        // 관문2: 구름 담기 - 동사 기본형을 제시하고, 그 동사의 올바른 ます형과
+        // 잘못 활용된 형태가 섞여 내려오는 구름 중 정답만 담음 (1류→2류→3류를 반복하며 총 10스테이지)
+        const CLOUD_STAGES = [
+            { base: "いく", meaning: "가다", group: 1, correct: "いきます",
+              wrongs: ["いくます", "いけます"] },
+            { base: "みる", meaning: "보다", group: 2, correct: "みます",
+              wrongs: ["みるます", "みります"] },
+            { base: "する", meaning: "하다", group: 3, correct: "します",
+              wrongs: ["するます", "しれます"] },
+            { base: "のむ", meaning: "마시다", group: 1, correct: "のみます",
+              wrongs: ["のむます", "のめます"] },
+            { base: "たべる", meaning: "먹다", group: 2, correct: "たべます",
+              wrongs: ["たべるます", "たべります"] },
+            { base: "くる", meaning: "오다", group: 3, correct: "きます",
+              wrongs: ["くるます", "くります"] },
+            { base: "かく", meaning: "쓰다", group: 1, correct: "かきます",
+              wrongs: ["かくます", "かけます"] },
+            { base: "おきる", meaning: "일어나다", group: 2, correct: "おきます",
+              wrongs: ["おきるます", "おきります"] },
+            { base: "する", meaning: "하다", group: 3, correct: "します",
+              wrongs: ["するます", "しれます"] },
+            { base: "きく", meaning: "듣다", group: 1, correct: "ききます",
+              wrongs: ["きくます", "きけます"] }
+        ];
+        const CLOUD_MAX_STAGES = CLOUD_STAGES.length;
+
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+        function playSound(type) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+            if (type === 'correct') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1046.50, now);
+                osc.frequency.exponentialRampToValueAtTime(2093.00, now + 0.1);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(40, now + 0.2);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+        }
+        function speakWord(word) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(word);
+                utterance.lang = 'ja-JP';
+                utterance.rate = 1.0;
+                utterance.pitch = 1.2;
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+        function unlockSpeech() {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.getVoices();
+                const unlock = new SpeechSynthesisUtterance('');
+                unlock.volume = 0;
+                window.speechSynthesis.speak(unlock);
+            }
+        }
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        let player = null;
+        function resize() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            width = rect.width;
+            height = rect.height;
+            canvas.width = width;
+            canvas.height = height;
+            if (player) {
+                player.y = height - 120;
+            }
+        }
+        window.addEventListener('resize', resize);
+        resize();
+        const ui = {
+            screenStart: document.getElementById('screen-start'),
+            screenMission: document.getElementById('screen-mission'),
+            screenGate2Intro: document.getElementById('screen-gate2-intro'),
+            screenGameover: document.getElementById('screen-gameover'),
+            missionText: document.getElementById('mission-text'),
+            ingameMission: document.getElementById('ingame-mission'),
+            ingameMissionText: document.getElementById('ingame-mission-text'),
+            catchCount: document.getElementById('catch-count'),
+            catchGoal: document.getElementById('catch-goal'),
+            gateText: document.getElementById('gate-text'),
+            stage: document.getElementById('stage-text'),
+            stageTotal: document.getElementById('stage-total-text'),
+            score: document.getElementById('score-text'),
+            finalScore: document.getElementById('final-score'),
+        };
+        let gameState = 'START';
+        let gatePhase = 1;
+        let currentStage = 0;
+        let cloudStage = 0;
+        let score = 0;
+        let correctCatches = 0;
+        let cloudCorrectCatches = 0;
+        let lastTime = 0;
+        let animationId;
+        class Player {
+            constructor() {
+                this.width = 150;
+                this.height = 150;
+                this.x = width / 2;
+                this.y = height - 120;
+                this.targetX = width / 2;
+                this.hitTimer = 0;
+            }
+            triggerHit() {
+                this.hitTimer = 0.5;
+            }
+            update(dt) {
+                this.x += (this.targetX - this.x) * 15 * dt;
+                if (this.x < this.width / 2) this.x = this.width / 2;
+                if (this.x > width - this.width / 2) this.x = width - this.width / 2;
+                if (this.hitTimer > 0) this.hitTimer -= dt;
+            }
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.globalAlpha = 1.0;
+                ctx.fillStyle = '#000000';
+                ctx.font = '110px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetY = 5;
+                ctx.fillText('🤴', -35, -25);
+                ctx.fillText('🧺', 35, 15);
+                if (this.hitTimer > 0) {
+                    let progress = 1 - (this.hitTimer / 0.5);
+                    let angle = Math.sin(progress * Math.PI) * Math.PI / 1.5 - Math.PI / 3;
+                    ctx.save();
+                    ctx.translate(-25, -50);
+                    ctx.rotate(angle);
+                    ctx.font = '100px Arial';
+                    ctx.shadowBlur = 0;
+                    ctx.fillText('🔨', 40, -40);
+                    if (progress > 0.4 && progress < 0.6) {
+                        ctx.font = '80px Arial';
+                        ctx.fillText('💥', -20, 20);
+                    }
+                    ctx.restore();
+                }
+                ctx.restore();
+            }
+        }
+        class Star {
+            constructor(wordData, laneIndex, waveSpeed) {
+                this.radius = 65;
+                const laneWidth = width / 4;
+                this.x = (laneIndex * laneWidth) + (laneWidth / 2);
+                this.y = -this.radius - 50;
+                this.speed = waveSpeed;
+                this.word = wordData;
+                this.markedForDeletion = false;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.rotSpeed = (Math.random() - 0.5) * 2;
+            }
+            update(dt) {
+                this.y += this.speed * dt;
+                this.rotation += this.rotSpeed * dt;
+                if (this.y > height + this.radius) {
+                    this.markedForDeletion = true;
+                }
+            }
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.beginPath();
+                for (let i = 0; i < 5; i++) {
+                    ctx.lineTo(Math.cos((18 + i * 72) * Math.PI / 180) * this.radius,
+                               -Math.sin((18 + i * 72) * Math.PI / 180) * this.radius);
+                    ctx.lineTo(Math.cos((54 + i * 72) * Math.PI / 180) * (this.radius / 2.5),
+                               -Math.sin((54 + i * 72) * Math.PI / 180) * (this.radius / 2.5));
+                }
+                ctx.closePath();
+                ctx.fillStyle = '#fde047';
+                ctx.shadowColor = '#eab308';
+                ctx.shadowBlur = 15;
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#ca8a04';
+                ctx.stroke();
+                ctx.rotate(-this.rotation);
+                ctx.shadowBlur = 0;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = 'bold 26px Jua';
+                ctx.fillStyle = '#1e1b4b';
+                ctx.fillText(this.word.ja, 0, -8);
+                ctx.font = '18px Jua';
+                ctx.fillStyle = '#4338ca';
+                ctx.fillText(this.word.ko, 0, 22);
+                ctx.restore();
+            }
+        }
+        class CaughtStarEffect {
+            constructor(x, y, wordData) {
+                this.x = x;
+                this.y = y;
+                this.word = wordData;
+                this.life = 1.0;
+                this.time = 0;
+            }
+            update(dt) {
+                this.time += dt;
+                this.life -= dt;
+                this.y -= 30 * dt;
+            }
+            draw(ctx) {
+                if (this.life <= 0) return;
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                let scale = 1 + Math.sin(this.time * 15) * 0.4;
+                ctx.scale(scale, scale);
+                ctx.globalAlpha = this.life;
+                ctx.beginPath();
+                let radius = 60;
+                for (let i = 0; i < 5; i++) {
+                    ctx.lineTo(Math.cos((18 + i * 72) * Math.PI / 180) * radius,
+                               -Math.sin((18 + i * 72) * Math.PI / 180) * radius);
+                    ctx.lineTo(Math.cos((54 + i * 72) * Math.PI / 180) * (radius / 2.5),
+                               -Math.sin((54 + i * 72) * Math.PI / 180) * (radius / 2.5));
+                }
+                ctx.closePath();
+                ctx.fillStyle = '#fef08a';
+                ctx.shadowColor = '#ffffff';
+                ctx.shadowBlur = 30;
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#eab308';
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = 'bold 28px Jua';
+                ctx.fillStyle = '#1e1b4b';
+                ctx.fillText(this.word.ja, 0, -5);
+                ctx.font = '18px Jua';
+                ctx.fillStyle = '#4338ca';
+                ctx.fillText(this.word.ko, 0, 24);
+                ctx.restore();
+            }
+        }
+        class CloudWord {
+            constructor(text, laneIndex, waveSpeed) {
+                this.radius = 55;
+                const laneWidth = width / 4;
+                this.x = (laneIndex * laneWidth) + (laneWidth / 2);
+                this.y = -90;
+                this.speed = waveSpeed;
+                this.text = text;
+                this.markedForDeletion = false;
+                this.bob = Math.random() * Math.PI * 2;
+            }
+            update(dt) {
+                this.bob += dt * 2;
+                this.y += this.speed * dt;
+                if (this.y > height + 100) {
+                    this.markedForDeletion = true;
+                }
+            }
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y + Math.sin(this.bob) * 4);
+                ctx.fillStyle = 'rgba(248,250,252,0.96)';
+                ctx.shadowColor = 'rgba(100,116,139,0.55)';
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.ellipse(-30, 6, 32, 22, 0, 0, Math.PI * 2);
+                ctx.ellipse(0, -10, 38, 26, 0, 0, Math.PI * 2);
+                ctx.ellipse(32, 6, 30, 20, 0, 0, Math.PI * 2);
+                ctx.ellipse(0, 15, 48, 20, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = 'bold 22px Jua';
+                ctx.fillStyle = '#312e81';
+                ctx.fillText(this.text, 0, 2);
+                ctx.restore();
+            }
+        }
+        class CaughtCloudEffect {
+            constructor(x, y, text) {
+                this.x = x;
+                this.y = y;
+                this.text = text;
+                this.life = 1.0;
+                this.time = 0;
+            }
+            update(dt) {
+                this.time += dt;
+                this.life -= dt;
+                this.y -= 30 * dt;
+            }
+            draw(ctx) {
+                if (this.life <= 0) return;
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                let scale = 1 + Math.sin(this.time * 15) * 0.4;
+                ctx.scale(scale, scale);
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = 'rgba(255,255,255,0.96)';
+                ctx.shadowColor = '#ffffff';
+                ctx.shadowBlur = 28;
+                ctx.beginPath();
+                ctx.ellipse(-28, 6, 30, 20, 0, 0, Math.PI * 2);
+                ctx.ellipse(0, -9, 34, 24, 0, 0, Math.PI * 2);
+                ctx.ellipse(28, 6, 28, 18, 0, 0, Math.PI * 2);
+                ctx.ellipse(0, 13, 44, 18, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = 'bold 24px Jua';
+                ctx.fillStyle = '#312e81';
+                ctx.fillText(this.text, 0, 2);
+                ctx.restore();
+            }
+        }
+        class Particle {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.vx = (Math.random() - 0.5) * 200;
+                this.vy = (Math.random() - 0.5) * 200;
+                this.life = 1.0;
+                this.size = Math.random() * 8 + 4;
+            }
+            update(dt) {
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.life -= dt * 2;
+            }
+            draw(ctx) {
+                if (this.life <= 0) return;
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.globalAlpha = this.life;
+                if (this.type === 'sparkle') {
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath(); ctx.arc(0, 0, this.size, 0, Math.PI * 2); ctx.fill();
+                } else {
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
+                }
+                ctx.restore();
+            }
+        }
+        let stars = [];
+        let clouds = [];
+        let particles = [];
+        let caughtEffects = [];
+        let shootingStars = [];
+        let planets = [];
+        let shootingStarTimer = 3;
+        class ShootingStar {
+            constructor(w, h) {
+                this.y = 20 + Math.random() * h * 0.35;
+                this.dir = Math.random() < 0.5 ? 1 : -1;
+                this.x = this.dir === 1 ? -60 : w + 60;
+                const spd = 320 + Math.random() * 180;
+                this.speed = spd * this.dir;
+                this.vy = spd * 0.14;
+                this.length = 70 + Math.random() * 50;
+            }
+            update(dt) {
+                this.x += this.speed * dt;
+                this.y += this.vy * dt;
+            }
+            offscreen(w) {
+                return this.x < -160 || this.x > w + 160;
+            }
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                const tailX = -this.length * Math.sign(this.speed);
+                const grad = ctx.createLinearGradient(0, 0, tailX, -this.length * 0.18 * Math.sign(this.speed));
+                grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+                grad.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 2.5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(tailX, -this.length * 0.18 * Math.sign(this.speed));
+                ctx.stroke();
+                ctx.fillStyle = '#ffffff';
+                ctx.shadowColor = '#a5f3fc';
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.arc(0, 0, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+        class Planet {
+            constructor(x, y, radius, color, speed, hasRing) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.color = color;
+                this.speed = speed;
+                this.hasRing = hasRing;
+                this.bobOffset = Math.random() * 1000;
+            }
+            update(dt, w) {
+                this.x += this.speed * dt;
+                if (this.speed > 0 && this.x - this.radius * 2 > w) this.x = -this.radius * 2;
+                if (this.speed < 0 && this.x + this.radius * 2 < 0) this.x = w + this.radius * 2;
+            }
+            draw(ctx, timestamp) {
+                const bobY = this.y + Math.sin(timestamp / 1400 + this.bobOffset) * 8;
+                ctx.save();
+                ctx.translate(this.x, bobY);
+                if (this.hasRing) {
+                    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+                    ctx.lineWidth = this.radius * 0.16;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, this.radius * 1.9, this.radius * 0.55, -0.32, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+                ctx.beginPath();
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 22;
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = 'rgba(0,0,0,0.22)';
+                ctx.beginPath();
+                ctx.arc(this.radius * 0.32, this.radius * 0.05, this.radius * 0.92, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+        function spawnShootingStar() {
+            shootingStars.push(new ShootingStar(width, height));
+        }
+        function createPlanets(w, h) {
+            const palette = ['#f97316', '#38bdf8', '#a78bfa', '#f472b6', '#34d399', '#fbbf24'];
+            const count = 3 + Math.floor(Math.random() * 2);
+            const arr = [];
+            for (let i = 0; i < count; i++) {
+                const radius = 16 + Math.random() * 20;
+                const x = Math.random() * w;
+                const y = 30 + Math.random() * (h * 0.32);
+                const dir = Math.random() < 0.5 ? 1 : -1;
+                const speed = (6 + Math.random() * 12) * dir;
+                const color = palette[Math.floor(Math.random() * palette.length)];
+                const hasRing = Math.random() < 0.35;
+                arr.push(new Planet(x, y, radius, color, speed, hasRing));
+            }
+            return arr;
+        }
+        let spawnTimer = 0;
+        let lastSpawnLane = -1;
+        let cloudSpawnTimer = 0;
+        let lastCloudLane = -1;
+        let cloudSpawnCount = 0;
+        let targetWordPool = [];
+        let wrongWordPool = [];
+        let cloudWrongPool = [];
+        function refillCloudWrongPool() {
+            const cfg = CLOUD_STAGES[cloudStage - 1];
+            cloudWrongPool = shuffleArray(cfg.wrongs);
+        }
+        function nextCloudWrongWord() {
+            if (cloudWrongPool.length === 0) {
+                refillCloudWrongPool();
+            }
+            return cloudWrongPool.pop();
+        }
+        function shuffleArray(arr) {
+            const a = arr.slice();
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+            return a;
+        }
+        function refillWordPools() {
+            const cfg = STAR_STAGES[currentStage - 1];
+            targetWordPool = shuffleArray(wordList.filter(w => cfg.targetGroups.includes(w.group)));
+            wrongWordPool = shuffleArray(wordList.filter(w => cfg.wrongGroups.includes(w.group)));
+        }
+        function nextTargetWord() {
+            const cfg = STAR_STAGES[currentStage - 1];
+            if (targetWordPool.length === 0) {
+                targetWordPool = shuffleArray(wordList.filter(w => cfg.targetGroups.includes(w.group)));
+            }
+            return targetWordPool.pop();
+        }
+        function nextWrongWord() {
+            const cfg = STAR_STAGES[currentStage - 1];
+            if (wrongWordPool.length === 0) {
+                wrongWordPool = shuffleArray(wordList.filter(w => cfg.wrongGroups.includes(w.group)));
+            }
+            return wrongWordPool.pop();
+        }
+        function createParticles(x, y, type) {
+            for (let i = 0; i < 15; i++) {
+                particles.push(new Particle(x, y, type));
+            }
+        }
+        function spawnStar() {
+            const cfg = STAR_STAGES[currentStage - 1];
+            let availableLanes = [0, 1, 2, 3].filter(lane => lane !== lastSpawnLane);
+            let chosenLane = availableLanes[Math.floor(Math.random() * availableLanes.length)];
+            lastSpawnLane = chosenLane;
+            let waveSpeed = 70.656;
+            if (currentStage >= 3) {
+                waveSpeed = 97.152;
+            } else if (currentStage >= 2) {
+                waveSpeed = 84;
+            }
+            let word;
+            if (Math.random() < cfg.targetRatio) {
+                word = nextTargetWord();
+            } else {
+                word = nextWrongWord();
+            }
+            stars.push(new Star(word, chosenLane, waveSpeed));
+        }
+        function spawnCloud() {
+            const cfg = CLOUD_STAGES[cloudStage - 1];
+            let availableLanes = [0, 1, 2, 3].filter(lane => lane !== lastCloudLane);
+            let chosenLane = availableLanes[Math.floor(Math.random() * availableLanes.length)];
+            lastCloudLane = chosenLane;
+            let waveSpeed = 58;
+            if (cloudStage >= 8) {
+                waveSpeed = 80;
+            } else if (cloudStage >= 5) {
+                waveSpeed = 68;
+            } else if (cloudStage >= 3) {
+                waveSpeed = 62;
+            }
+            cloudSpawnCount++;
+            // 처음 두 구름은 항상 오답, 3번째 구름부터 정답이 섞여 나오도록 함
+            let text;
+            if (cloudSpawnCount <= 2) {
+                text = nextCloudWrongWord();
+            } else {
+                text = Math.random() < 0.45 ? cfg.correct : nextCloudWrongWord();
+            }
+            clouds.push(new CloudWord(text, chosenLane, waveSpeed));
+        }
+        function checkCollisions() {
+            const cfg = STAR_STAGES[currentStage - 1];
+            const basketX = player.x + 35;
+            const basketY = player.y + 15;
+            for (let i = 0; i < stars.length; i++) {
+                let star = stars[i];
+                if (star.markedForDeletion) continue;
+                const dx = basketX - star.x;
+                const dy = basketY - star.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                if (distance < star.radius + 40) {
+                    star.markedForDeletion = true;
+                    if (cfg.targetGroups.includes(star.word.group)) {
+                        playSound('correct');
+                        speakWord(star.word.ja);
+                        createParticles(star.x, star.y, 'sparkle');
+                        caughtEffects.push(new CaughtStarEffect(basketX, basketY - 50, star.word));
+                        score += 100;
+                        correctCatches++;
+                        ui.score.textContent = score;
+                        ui.catchCount.textContent = correctCatches;
+                        if (correctCatches >= GOAL_PER_STAGE) {
+                            stageClear();
+                        }
+                    } else {
+                        playSound('wrong');
+                        createParticles(star.x, star.y, 'pop');
+                        player.triggerHit();
+                        score = Math.max(0, score - 50);
+                        ui.score.textContent = score;
+                    }
+                }
+            }
+        }
+        function checkCloudCollisions() {
+            const cfg = CLOUD_STAGES[cloudStage - 1];
+            const basketX = player.x + 35;
+            const basketY = player.y + 15;
+            for (let i = 0; i < clouds.length; i++) {
+                let cloud = clouds[i];
+                if (cloud.markedForDeletion) continue;
+                const dx = basketX - cloud.x;
+                const dy = basketY - cloud.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                if (distance < cloud.radius + 40) {
+                    cloud.markedForDeletion = true;
+                    if (cloud.text === cfg.correct) {
+                        playSound('correct');
+                        speakWord(cloud.text);
+                        createParticles(cloud.x, cloud.y, 'sparkle');
+                        caughtEffects.push(new CaughtCloudEffect(basketX, basketY - 50, cloud.text));
+                        score += 100;
+                        cloudCorrectCatches++;
+                        ui.score.textContent = score;
+                        ui.catchCount.textContent = cloudCorrectCatches;
+                        if (cloudCorrectCatches >= CLOUD_GOAL) {
+                            cloudStageClear();
+                        }
+                    } else {
+                        playSound('wrong');
+                        createParticles(cloud.x, cloud.y, 'pop');
+                        player.triggerHit();
+                        score = Math.max(0, score - 50);
+                        ui.score.textContent = score;
+                    }
+                }
+            }
+        }
+        function showMission() {
+            gameState = 'MISSION';
+            ui.screenStart.classList.add('hidden');
+            ui.screenGameover.classList.add('hidden');
+            ui.screenGate2Intro.classList.add('hidden');
+            ui.screenMission.classList.remove('hidden');
+            ui.ingameMission.classList.add('hidden');
+            const cfg = STAR_STAGES[currentStage - 1];
+            const groupNamesShort = { 1: "1류", 2: "2류", 3: "3류" };
+            const ingameLabel = cfg.targetGroups.map(g => groupNamesShort[g]).join('·') + " 동사";
+            ui.missionText.textContent = `"${cfg.missionLabel}" 별을 담아주세요!`;
+            ui.gateText.textContent = "관문1";
+            ui.stage.textContent = currentStage;
+            ui.stageTotal.textContent = MAX_STAGES;
+            ui.catchCount.textContent = "0";
+            ui.catchGoal.textContent = GOAL_PER_STAGE;
+            ui.ingameMissionText.textContent = ingameLabel;
+        }
+        function showGate2Intro() {
+            gameState = 'GATE2_INTRO';
+            ui.ingameMission.classList.add('hidden');
+            ui.screenMission.classList.add('hidden');
+            ui.screenGate2Intro.classList.remove('hidden');
+        }
+        function showCloudMission() {
+            gameState = 'MISSION';
+            ui.screenStart.classList.add('hidden');
+            ui.screenGameover.classList.add('hidden');
+            ui.screenGate2Intro.classList.add('hidden');
+            ui.screenMission.classList.remove('hidden');
+            ui.ingameMission.classList.add('hidden');
+            const cfg = CLOUD_STAGES[cloudStage - 1];
+            const groupNames = { 1: "1류 동사", 2: "2류 동사", 3: "3류 동사(불규칙)" };
+            const groupNamesShort = { 1: "1류", 2: "2류", 3: "3류" };
+            ui.missionText.textContent = `${cfg.base} (${cfg.meaning}, ${groupNames[cfg.group]}) 의 ます형 구름을 담아주세요!`;
+            ui.gateText.textContent = "관문2";
+            ui.stage.textContent = cloudStage;
+            ui.stageTotal.textContent = CLOUD_MAX_STAGES;
+            ui.catchCount.textContent = "0";
+            ui.catchGoal.textContent = CLOUD_GOAL;
+            ui.ingameMissionText.textContent = `${cfg.base}[${groupNamesShort[cfg.group]}] → ます형`;
+        }
+        function startStage() {
+            gameState = 'PLAYING';
+            ui.screenMission.classList.add('hidden');
+            ui.ingameMission.classList.remove('hidden');
+            stars = [];
+            particles = [];
+            caughtEffects = [];
+            correctCatches = 0;
+            spawnTimer = 0.5;
+            lastSpawnLane = -1;
+            refillWordPools();
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+            lastTime = performance.now();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+        function stageClear() {
+            if (currentStage >= MAX_STAGES) {
+                showGate2Intro();
+            } else {
+                currentStage++;
+                showMission();
+            }
+        }
+        function startCloudStage() {
+            gameState = 'PLAYING';
+            ui.screenMission.classList.add('hidden');
+            ui.ingameMission.classList.remove('hidden');
+            clouds = [];
+            particles = [];
+            caughtEffects = [];
+            cloudCorrectCatches = 0;
+            cloudSpawnTimer = 0.5;
+            lastCloudLane = -1;
+            cloudSpawnCount = 0;
+            refillCloudWrongPool();
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+            lastTime = performance.now();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+        function cloudStageClear() {
+            if (cloudStage >= CLOUD_MAX_STAGES) {
+                endGame();
+            } else {
+                cloudStage++;
+                showCloudMission();
+            }
+        }
+        function endGame() {
+            gameState = 'END';
+            ui.ingameMission.classList.add('hidden');
+            ui.screenGameover.classList.remove('hidden');
+            ui.finalScore.textContent = score;
+            cancelAnimationFrame(animationId);
+            animationId = null;
+        }
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+            if (gameState === 'PLAYING') {
+                if (gatePhase === 1) {
+                    if (stars.length < 4) {
+                        spawnTimer -= dt;
+                        if (spawnTimer <= 0) {
+                            spawnStar();
+                            let currentSpeed = 70.656;
+                            if (currentStage >= 3) currentSpeed = 97.152;
+                            else if (currentStage >= 2) currentSpeed = 84;
+                            spawnTimer = 220 / currentSpeed;
+                            if (spawnTimer < 1.5) spawnTimer = 1.5;
+                        }
+                    }
+                } else {
+                    if (clouds.length < 4) {
+                        cloudSpawnTimer -= dt;
+                        if (cloudSpawnTimer <= 0) {
+                            spawnCloud();
+                            let currentSpeed = 58;
+                            if (cloudStage >= 8) currentSpeed = 80;
+                            else if (cloudStage >= 5) currentSpeed = 68;
+                            else if (cloudStage >= 3) currentSpeed = 62;
+                            cloudSpawnTimer = 154 / currentSpeed;
+                            if (cloudSpawnTimer < 1.1) cloudSpawnTimer = 1.1;
+                        }
+                    }
+                }
+                ctx.clearRect(0, 0, width, height);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+                for (let i = 0; i < 20; i++) {
+                    ctx.beginPath();
+                    ctx.arc((Math.sin(timestamp / 1000 + i) * width / 2) + width / 2, (i * height / 20 + timestamp / 20) % height, Math.random() * 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                planets.forEach(pl => {
+                    pl.update(dt, width);
+                    pl.draw(ctx, timestamp);
+                });
+                shootingStarTimer -= dt;
+                if (shootingStarTimer <= 0) {
+                    spawnShootingStar();
+                    shootingStarTimer = 4 + Math.random() * 5;
+                }
+                shootingStars.forEach(s => {
+                    s.update(dt);
+                    s.draw(ctx);
+                });
+                shootingStars = shootingStars.filter(s => !s.offscreen(width));
+                if (gatePhase === 1) {
+                    stars.forEach(s => {
+                        s.update(dt);
+                        s.draw(ctx);
+                    });
+                } else {
+                    clouds.forEach(c => {
+                        c.update(dt);
+                        c.draw(ctx);
+                    });
+                }
+                player.update(dt);
+                player.draw(ctx);
+                if (gatePhase === 1) {
+                    checkCollisions();
+                } else {
+                    checkCloudCollisions();
+                }
+                particles.forEach(p => {
+                    p.update(dt);
+                    p.draw(ctx);
+                });
+                caughtEffects.forEach(e => {
+                    e.update(dt);
+                    e.draw(ctx);
+                });
+                if (gatePhase === 1) {
+                    stars = stars.filter(s => !s.markedForDeletion);
+                } else {
+                    clouds = clouds.filter(c => !c.markedForDeletion);
+                }
+                particles = particles.filter(p => p.life > 0);
+                caughtEffects = caughtEffects.filter(e => e.life > 0);
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+        let isDragging = false;
+        function handleMove(clientX) {
+            const rect = canvas.getBoundingClientRect();
+            const x = clientX - rect.left;
+            player.targetX = x;
+        }
+        canvas.addEventListener('mousedown', (e) => { isDragging = true; handleMove(e.clientX); });
+        window.addEventListener('mousemove', (e) => { if (isDragging) handleMove(e.clientX); });
+        window.addEventListener('mouseup', () => { isDragging = false; });
+        canvas.addEventListener('touchstart', (e) => { handleMove(e.touches[0].clientX); }, { passive: false });
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); handleMove(e.touches[0].clientX); }, { passive: false });
+        window.addEventListener('keydown', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const moveSpeed = 50;
+            if (e.key === 'ArrowLeft') {
+                player.targetX -= moveSpeed;
+            } else if (e.key === 'ArrowRight') {
+                player.targetX += moveSpeed;
+            }
+        });
+        document.getElementById('btn-start').addEventListener('click', () => {
+            initAudio();
+            unlockSpeech();
+            player = new Player();
+            score = 0;
+            ui.score.textContent = '0';
+            gatePhase = 1;
+            currentStage = 1;
+            cloudStage = 0;
+            clouds = [];
+            planets = createPlanets(width, height);
+            shootingStars = [];
+            shootingStarTimer = 1.5 + Math.random() * 2.5;
+            showMission();
+        });
+        document.getElementById('btn-start-stage').addEventListener('click', () => {
+            unlockSpeech();
+            if (gatePhase === 1) {
+                startStage();
+            } else {
+                startCloudStage();
+            }
+        });
+        document.getElementById('btn-start-gate2').addEventListener('click', () => {
+            unlockSpeech();
+            gatePhase = 2;
+            cloudStage = 1;
+            showCloudMission();
+        });
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            unlockSpeech();
+            player = new Player();
+            score = 0;
+            ui.score.textContent = '0';
+            gatePhase = 1;
+            currentStage = 1;
+            cloudStage = 0;
+            clouds = [];
+            planets = createPlanets(width, height);
+            shootingStars = [];
+            shootingStarTimer = 1.5 + Math.random() * 2.5;
+            showMission();
+        });
+    </script>
+</body>
+</html>
